@@ -1,0 +1,328 @@
+import { DEMO_ASSESSMENTS, DEMO_GEOJSON, type DemoAssessment } from "@/data/demoData";
+import { classStats, type ClassStat } from "@/services/detectionService";
+import type {
+  AgentRun,
+  EventMeta,
+  FloodResult,
+  GeoCollection,
+  Recommendation,
+  ReviewStatus,
+  Settings,
+  UploadItem,
+} from "@/types";
+import { formatBytes, formatDateTime, slugify } from "./format";
+
+export interface ReportData {
+  platform: string;
+  generatedAt: string;
+  generatedBy: string;
+  event: EventMeta;
+  imagery: { fileName: string; type: string; size: string; status: string; objects: number | null }[];
+  detection: {
+    available: boolean;
+    note: string;
+    totalObjects: number;
+    classes: ClassStat[];
+    records: {
+      file: string;
+      id: string;
+      objectClass: string;
+      confidence: number | null;
+      x1: number | null;
+      y1: number | null;
+      x2: number | null;
+      y2: number | null;
+      review: ReviewStatus;
+    }[];
+  };
+  flood: { available: boolean; note: string; results: { file: string; coveragePercent: number | null; areaKm2: number | null }[] };
+  geography: { origin: "simulated" | "none"; note: string; collection: GeoCollection };
+  damage: { origin: "simulated" | "none"; note: string; assessments: DemoAssessment[] };
+  recommendations: {
+    available: boolean;
+    origin: string;
+    note: string;
+    summary: string;
+    items: Recommendation[];
+    verification: string;
+  };
+}
+
+export interface ReportInput {
+  meta: EventMeta;
+  items: UploadItem[];
+  reviews: Record<string, ReviewStatus>;
+  floodResults: Record<string, FloodResult>;
+  agentRun: AgentRun | null;
+  settings: Settings;
+  includeDemo: boolean;
+}
+
+export function buildReport(input: ReportInput): ReportData {
+  const analysed = input.items.filter((i) => i.result !== null);
+  const records = analysed.flatMap((i) =>
+    (i.result?.detections ?? []).map((d) => ({
+      file: i.file.name,
+      id: d.id,
+      objectClass: d.label,
+      confidence: d.confidence,
+      x1: d.box?.x1 ?? null,
+      y1: d.box?.y1 ?? null,
+      x2: d.box?.x2 ?? null,
+      y2: d.box?.y2 ?? null,
+      review: input.reviews[`${i.id}:${d.id}`] ?? ("pending" as ReviewStatus),
+    })),
+  );
+  const floods = input.items
+    .map((i) => ({ file: i.file.name, flood: input.floodResults[i.id] }))
+    .filter((f): f is { file: string; flood: FloodResult } => f.flood !== undefined);
+  const run = input.agentRun;
+  const final = run?.final ?? null;
+
+  return {
+    platform: "DisasterAI – Intelligent Disaster Assessment & Response Platform",
+    generatedAt: new Date().toISOString(),
+    generatedBy: input.settings.profile.name || "Not set",
+    event: input.meta,
+    imagery: input.items.map((i) => ({
+      fileName: i.file.name,
+      type: i.kind,
+      size: formatBytes(i.file.size),
+      status: i.status,
+      objects: i.result ? i.result.detections.length : null,
+    })),
+    detection: {
+      available: analysed.length > 0,
+      note:
+        analysed.length > 0
+          ? "Object detection results returned by the backend (POST /analyze)."
+          : "No image has been analysed in this session.",
+      totalObjects: records.length,
+      classes: classStats(analysed.flatMap((i) => i.result?.detections ?? [])),
+      records,
+    },
+    flood: {
+      available: floods.length > 0,
+      note:
+        floods.length > 0
+          ? "Flood segmentation results returned by the backend (POST /segment-flood)."
+          : "Not available. The flood segmentation endpoint is not connected, and object detection does not measure floodwater.",
+      results: floods.map((f) => ({
+        file: f.file,
+        coveragePercent: f.flood.coveragePercent,
+        areaKm2: f.flood.floodedAreaKm2,
+      })),
+    },
+    geography: input.includeDemo
+      ? { origin: "simulated", note: "SIMULATED demo layer. Not real coordinates of any detection.", collection: DEMO_GEOJSON }
+      : {
+          origin: "none",
+          note: "No geographical records. Real detections have no coordinates until georeferencing is connected.",
+          collection: { type: "FeatureCollection", features: [] },
+        },
+    damage: input.includeDemo
+      ? { origin: "simulated", note: "SIMULATED demo assessments. Not based on real imagery.", assessments: DEMO_ASSESSMENTS }
+      : {
+          origin: "none",
+          note: "Not available. Damage assessment needs flood extent and georeferenced data from the backend.",
+          assessments: [],
+        },
+    recommendations: {
+      available: final !== null && (final.origin !== "simulated" || input.includeDemo),
+      origin: final?.origin ?? "none",
+      note:
+        final === null
+          ? "No recommendation has been generated in this session."
+          : final.origin === "simulated"
+            ? "SIMULATED walkthrough output. Not produced by any model."
+            : "Generated by the backend agent workflow.",
+      summary: final?.summary ?? "",
+      items: final?.recommendations ?? [],
+      verification: run?.verification
+        ? `${run.verification.status === "approved" ? "Approved" : "Rejected"} by ${run.verification.reviewer} on ${formatDateTime(run.verification.at)}`
+        : "Pending human verification",
+    },
+  };
+}
+
+export function reportFileName(report: ReportData, ext: string): string {
+  return `disasterai-${slugify(report.event.name || "report")}-${report.generatedAt.slice(0, 10)}.${ext}`;
+}
+
+export function downloadFile(name: string, content: string | Blob, mime: string) {
+  const blob = typeof content === "string" ? new Blob([content], { type: mime }) : content;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+const cell = (v: string | number | null) => {
+  const s = v === null ? "" : String(v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+export function detectionsCsv(report: ReportData): string {
+  const header = ["file", "detection_id", "object_class", "confidence", "x1", "y1", "x2", "y2", "review_status"];
+  const rows = report.detection.records.map((r) =>
+    [r.file, r.id, r.objectClass, r.confidence === null ? null : r.confidence.toFixed(4), r.x1, r.y1, r.x2, r.y2, r.review]
+      .map(cell)
+      .join(","),
+  );
+  return [header.join(","), ...rows].join("\n");
+}
+
+export async function exportPdf(report: ReportData): Promise<void> {
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
+  const M = 40;
+  const navy: [number, number, number] = [16, 29, 51];
+  const gold: [number, number, number] = [245, 185, 0];
+  const grey: [number, number, number] = [95, 105, 125];
+  let y = 0;
+
+  doc.setFillColor(...navy);
+  doc.rect(0, 0, W, 96, "F");
+  doc.setFillColor(...gold);
+  doc.rect(0, 96, W, 4, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "bold").setFontSize(20).text("DISASTER AI", M, 44);
+  doc.setFont("helvetica", "normal").setFontSize(10).text("Disaster Assessment Report", M, 62);
+  doc.setFontSize(9).text(`Generated ${formatDateTime(report.generatedAt)} by ${report.generatedBy}`, M, 78);
+  y = 130;
+
+  const lastY = () => (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y;
+  const section = (title: string, note?: string) => {
+    if (y > H - 120) {
+      doc.addPage();
+      y = 60;
+    }
+    doc.setFillColor(...gold);
+    doc.rect(M, y - 10, 3, 13, "F");
+    doc.setTextColor(...navy).setFont("helvetica", "bold").setFontSize(12).text(title, M + 10, y);
+    y += 14;
+    if (note) {
+      doc.setTextColor(...grey).setFont("helvetica", "italic").setFontSize(9);
+      const lines = doc.splitTextToSize(note, W - 2 * M) as string[];
+      doc.text(lines, M, y);
+      y += lines.length * 11;
+    }
+    y += 4;
+  };
+  const table = (head: string[], body: (string | number)[][]) => {
+    autoTable(doc, {
+      startY: y,
+      head: [head],
+      body,
+      margin: { left: M, right: M },
+      styles: { fontSize: 8.5, cellPadding: 5, textColor: navy, lineColor: [225, 228, 235], lineWidth: 0.5 },
+      headStyles: { fillColor: navy, textColor: [255, 255, 255], fontStyle: "bold" },
+      alternateRowStyles: { fillColor: [246, 247, 250] },
+    });
+    y = lastY() + 26;
+  };
+
+  section("1. Disaster event summary");
+  table(
+    ["Field", "Value"],
+    [
+      ["Event name", report.event.name || "Not entered"],
+      ["Location", report.event.location || "Not entered"],
+      ["Capture date", report.event.captureDate || "Not entered"],
+      ["Data source", report.event.source],
+    ],
+  );
+
+  section("2. Image analysis", report.imagery.length ? undefined : "No files were uploaded in this session.");
+  if (report.imagery.length)
+    table(
+      ["File", "Type", "Size", "Status", "Objects"],
+      report.imagery.map((i) => [i.fileName, i.type, i.size, i.status, i.objects ?? "n/a"]),
+    );
+
+  section("3. Object detection statistics", report.detection.note);
+  if (report.detection.available) {
+    table(
+      ["Object class", "Count", "Average confidence"],
+      report.detection.classes.length
+        ? report.detection.classes.map((c) => [
+            c.label,
+            c.count,
+            c.avgConfidence === null ? "n/a" : `${(c.avgConfidence * 100).toFixed(1)}%`,
+          ])
+        : [["No objects detected", 0, "n/a"]],
+    );
+    if (report.detection.records.length)
+      table(
+        ["File", "ID", "Class", "Confidence", "Bounding box (x1, y1, x2, y2)", "Review"],
+        report.detection.records.map((r) => [
+          r.file,
+          r.id,
+          r.objectClass,
+          r.confidence === null ? "n/a" : `${(r.confidence * 100).toFixed(1)}%`,
+          r.x1 === null ? "n/a" : [r.x1, r.y1, r.x2, r.y2].map((n) => Math.round(n ?? 0)).join(", "),
+          r.review,
+        ]),
+      );
+  }
+
+  section("4. Flood assessment", report.flood.note);
+  if (report.flood.available)
+    table(
+      ["File", "Flood coverage", "Flooded area"],
+      report.flood.results.map((f) => [
+        f.file,
+        f.coveragePercent === null ? "n/a" : `${f.coveragePercent.toFixed(1)}%`,
+        f.areaKm2 === null ? "n/a" : `${f.areaKm2} km²`,
+      ]),
+    );
+
+  section("5. Geographical records", report.geography.note);
+  const points = report.geography.collection.features.filter((f) => f.geometry.type === "Point");
+  if (points.length)
+    table(
+      ["ID", "Name", "Class", "Latitude", "Longitude", "Source"],
+      points.map((f) => {
+        const c = f.geometry.type === "Point" ? f.geometry.coordinates : [0, 0];
+        return [f.properties.id, f.properties.name, f.properties.objectClass, (c[1] ?? 0).toFixed(5), (c[0] ?? 0).toFixed(5), f.properties.source ?? "n/a"];
+      }),
+    );
+
+  section("6. Damage assessment", report.damage.note);
+  if (report.damage.assessments.length)
+    table(
+      ["Location", "Severity", "Flood coverage", "Buildings (potential)", "Evidence"],
+      report.damage.assessments.map((a) => [a.location, a.severity, `${a.floodCoverage}%`, a.buildings, a.evidence.join("\n")]),
+    );
+
+  section("7. AI recommendations", report.recommendations.note);
+  if (report.recommendations.available) {
+    doc.setTextColor(...navy).setFont("helvetica", "normal").setFontSize(10);
+    const lines = doc.splitTextToSize(report.recommendations.summary, W - 2 * M) as string[];
+    doc.text(lines, M, y);
+    y += lines.length * 12 + 8;
+    if (report.recommendations.items.length)
+      table(
+        ["Priority", "Recommendation", "Explanation"],
+        report.recommendations.items.map((r) => [r.level, r.title, r.rationale]),
+      );
+  }
+  doc.setTextColor(...navy).setFont("helvetica", "bold").setFontSize(9);
+  doc.text(`Human verification: ${report.recommendations.verification}`, M, y);
+
+  const pages = doc.getNumberOfPages();
+  for (let p = 1; p <= pages; p++) {
+    doc.setPage(p);
+    doc.setDrawColor(225, 228, 235).line(M, H - 34, W - M, H - 34);
+    doc.setTextColor(...grey).setFont("helvetica", "normal").setFontSize(8);
+    doc.text("DisasterAI · Decision support only. Critical actions require human verification.", M, H - 20);
+    doc.text(`Page ${p} of ${pages}`, W - M, H - 20, { align: "right" });
+  }
+  doc.save(reportFileName(report, "pdf"));
+}

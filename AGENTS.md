@@ -28,3 +28,13 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Pages are route files in `src/routes/`; feature UI lives in `src/components/<area>/` (layout, common, dashboard, charts, maps, upload, analysis, agents, reports). Why: the stack forbids `src/pages`.
+- All calls to the external FastAPI backend go through `src/services/api.ts` (`apiRequest`), from the browser, never via server functions. Why: the backend runs on the user's machine (localhost), unreachable from the server.
+- Every backend response is normalised and validated in its `src/services/*Service.ts` before reaching UI. Why: response shapes are not fixed yet.
+- Demo content lives only in `src/data/demoData.ts` and is rendered with `OriginBadge origin="simulated"`. Why: simulated data must never be mistaken for real results.
+- An endpoint is called only when enabled in settings (`settings.endpoints`). Why: most backend endpoints do not exist yet.
+- Session state (uploads, results, settings, agent run) lives in `src/context/SessionContext.tsx`.
+- Leaflet is loaded only via `React.lazy` behind `<ClientOnly>`. Why: it touches `window` at import.
