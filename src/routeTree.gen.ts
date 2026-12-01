@@ -11,9 +11,13 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AnalysisRouteImport } from './routes/analysis'
+import { Route as DamageRouteImport } from './routes/damage'
 import { Route as DetectionRouteImport } from './routes/detection'
 import { Route as MapRouteImport } from './routes/map'
+import { Route as ReportsRouteImport } from './routes/reports'
+import { Route as ResponseRouteImport } from './routes/response'
 import { Route as SegmentationRouteImport } from './routes/segmentation'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as UploadRouteImport } from './routes/upload'
 
 const IndexRoute = IndexRouteImport.update({
@@ -26,6 +30,11 @@ const AnalysisRoute = AnalysisRouteImport.update({
   path: '/analysis',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DamageRoute = DamageRouteImport.update({
+  id: '/damage',
+  path: '/damage',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DetectionRoute = DetectionRouteImport.update({
   id: '/detection',
   path: '/detection',
@@ -36,9 +45,24 @@ const MapRoute = MapRouteImport.update({
   path: '/map',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReportsRoute = ReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResponseRoute = ResponseRouteImport.update({
+  id: '/response',
+  path: '/response',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SegmentationRoute = SegmentationRouteImport.update({
   id: '/segmentation',
   path: '/segmentation',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UploadRoute = UploadRouteImport.update({
@@ -50,50 +74,89 @@ const UploadRoute = UploadRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/analysis': typeof AnalysisRoute
+  '/damage': typeof DamageRoute
   '/detection': typeof DetectionRoute
   '/map': typeof MapRoute
+  '/reports': typeof ReportsRoute
+  '/response': typeof ResponseRoute
   '/segmentation': typeof SegmentationRoute
+  '/settings': typeof SettingsRoute
   '/upload': typeof UploadRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/analysis': typeof AnalysisRoute
+  '/damage': typeof DamageRoute
   '/detection': typeof DetectionRoute
   '/map': typeof MapRoute
+  '/reports': typeof ReportsRoute
+  '/response': typeof ResponseRoute
   '/segmentation': typeof SegmentationRoute
+  '/settings': typeof SettingsRoute
   '/upload': typeof UploadRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/analysis': typeof AnalysisRoute
+  '/damage': typeof DamageRoute
   '/detection': typeof DetectionRoute
   '/map': typeof MapRoute
+  '/reports': typeof ReportsRoute
+  '/response': typeof ResponseRoute
   '/segmentation': typeof SegmentationRoute
+  '/settings': typeof SettingsRoute
   '/upload': typeof UploadRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/analysis' | '/detection' | '/map' | '/segmentation' | '/upload'
+    | '/'
+    | '/analysis'
+    | '/damage'
+    | '/detection'
+    | '/map'
+    | '/reports'
+    | '/response'
+    | '/segmentation'
+    | '/settings'
+    | '/upload'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/analysis' | '/detection' | '/map' | '/segmentation' | '/upload'
+  to:
+    | '/'
+    | '/analysis'
+    | '/damage'
+    | '/detection'
+    | '/map'
+    | '/reports'
+    | '/response'
+    | '/segmentation'
+    | '/settings'
+    | '/upload'
   id:
     | '__root__'
     | '/'
     | '/analysis'
+    | '/damage'
     | '/detection'
     | '/map'
+    | '/reports'
+    | '/response'
     | '/segmentation'
+    | '/settings'
     | '/upload'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AnalysisRoute: typeof AnalysisRoute
+  DamageRoute: typeof DamageRoute
   DetectionRoute: typeof DetectionRoute
   MapRoute: typeof MapRoute
+  ReportsRoute: typeof ReportsRoute
+  ResponseRoute: typeof ResponseRoute
   SegmentationRoute: typeof SegmentationRoute
+  SettingsRoute: typeof SettingsRoute
   UploadRoute: typeof UploadRoute
 }
 
@@ -113,6 +176,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AnalysisRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/damage': {
+      id: '/damage'
+      path: '/damage'
+      fullPath: '/damage'
+      preLoaderRoute: typeof DamageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/detection': {
       id: '/detection'
       path: '/detection'
@@ -127,11 +197,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MapRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reports': {
+      id: '/reports'
+      path: '/reports'
+      fullPath: '/reports'
+      preLoaderRoute: typeof ReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/response': {
+      id: '/response'
+      path: '/response'
+      fullPath: '/response'
+      preLoaderRoute: typeof ResponseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/segmentation': {
       id: '/segmentation'
       path: '/segmentation'
       fullPath: '/segmentation'
       preLoaderRoute: typeof SegmentationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/upload': {
@@ -147,9 +238,13 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AnalysisRoute: AnalysisRoute,
+  DamageRoute: DamageRoute,
   DetectionRoute: DetectionRoute,
   MapRoute: MapRoute,
+  ReportsRoute: ReportsRoute,
+  ResponseRoute: ResponseRoute,
   SegmentationRoute: SegmentationRoute,
+  SettingsRoute: SettingsRoute,
   UploadRoute: UploadRoute,
 }
 export const routeTree = rootRouteImport
